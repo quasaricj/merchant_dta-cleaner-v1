@@ -82,11 +82,16 @@ class ProgressMonitor(tk.Frame):
             self.status_label.config(text=f"Status: {status_text}")
         self.update_idletasks()
 
-    def job_started(self):
+    def job_started(self, is_logo_only: bool = False):
         self.reset_to_idle()
         self.status_label.config(text="Status: Starting...")
-        self.pause_button.config(state="normal")
-        self.resume_button.config(state="disabled")
+        # Logo-only jobs cannot be paused/resumed.
+        if is_logo_only:
+            self.pause_button.config(state="disabled")
+            self.resume_button.config(state="disabled")
+        else:
+            self.pause_button.config(state="normal")
+            self.resume_button.config(state="disabled")
         self.stop_button.config(state="normal")
 
     def job_paused(self):

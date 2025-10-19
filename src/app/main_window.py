@@ -260,20 +260,44 @@ class MainWindow(tk.Tk):
         self.start_button_tooltip = Tooltip(self.start_button, "Please configure API keys and select a file to enable.")
 
     def _create_logo_scraper_tab(self, parent_tab):
-        """Creates the UI components for the 'Logo-Only Scraper' tab."""
+        """Creates the UI components for the 'Logo-Only Scraper' tab with scroll support."""
+        # --- Scrollable Area Setup ---
+        scroll_container = ttk.Frame(parent_tab)
+        scroll_container.pack(fill="both", expand=True)
+        canvas = tk.Canvas(scroll_container)
+        scrollbar = ttk.Scrollbar(scroll_container, orient="vertical", command=canvas.yview)
+        main_frame = ttk.Frame(canvas)  # This frame will hold all the content
+        main_frame.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas_window = canvas.create_window((0, 0), window=main_frame, anchor="nw")
+        canvas.bind("<Configure>", lambda e: canvas.itemconfig(canvas_window, width=e.width))
+        canvas.configure(yscrollcommand=scrollbar.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        # --- End Scrollable Area Setup ---
+
         # Frame to hold all content, allowing for some padding
-        main_frame = ttk.Frame(parent_tab, padding="10")
-        main_frame.pack(fill="both", expand=True)
+        content_frame = ttk.Frame(main_frame, padding="10")
+        content_frame.pack(fill="both", expand=True)
+
 
         # 1. File Selector
-        file_selector_frame = ttk.LabelFrame(main_frame, text="Step 1: Select Processed Excel File", padding="10")
-        file_selector_frame.pack(fill="x", pady=5)
-        self.logo_only_file_selector = FileSelector(file_selector_frame, on_file_select=self._handle_logo_file_selection, require_output=False)
+        file_selector_frame = ttk.LabelFrame(content_frame, text="Step 1: Select Processed Excel File", padding="10")
+        file_selector_frame.pack(fill="x", pady=5, anchor="n")
+        self.logo_only_file_selector = FileSelector(
+            file_selector_frame,
+            on_file_select=self._handle_logo_file_selection,
+            on_output_select=lambda _: None  # No output selection needed for this mode
+        )
         self.logo_only_file_selector.pack(fill="x", expand=True)
+        # This tab doesn't produce a new file, it saves logos to a folder,
+        # so we hide the output file selection widgets.
+        self.logo_only_file_selector.output_entry.master.grid_slaves(row=2)[0].grid_remove() # Label
+        self.logo_only_file_selector.output_entry.grid_remove()
+        self.logo_only_file_selector.output_browse_button.grid_remove()
 
         # 2. Column Mapper
-        column_mapper_frame = ttk.LabelFrame(main_frame, text="Step 2: Map Logo-Related Columns", padding="10")
-        column_mapper_frame.pack(fill="both", expand=True, pady=5)
+        column_mapper_frame = ttk.LabelFrame(content_frame, text="Step 2: Map Logo-Related Columns", padding="10")
+        column_mapper_frame.pack(fill="both", expand=True, pady=5, anchor="n")
         logo_only_required_cols = {
             "cleaned_merchant_name": "Clean Merchant Name (mandatory)",
             "website": "Official Website (mandatory)",
@@ -288,8 +312,8 @@ class MainWindow(tk.Tk):
         self.logo_only_column_mapper.pack(fill="both", expand=True)
 
         # 3. Start Button
-        controls_frame = ttk.LabelFrame(main_frame, text="Step 3: Run Scraper", padding="10")
-        controls_frame.pack(fill="x", pady=10)
+        controls_frame = ttk.LabelFrame(content_frame, text="Step 3: Run Scraper", padding="10")
+        controls_frame.pack(fill="x", pady=10, anchor="n")
         self.logo_only_start_button = ttk.Button(controls_frame, text="Start Logo Scraping", command=self._start_logo_only_scraping, state="disabled")
         self.logo_only_start_button.pack(pady=10, ipadx=10, ipady=5)
 
