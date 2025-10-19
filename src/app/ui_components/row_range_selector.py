@@ -102,6 +102,30 @@ class RowRangeSelector(tk.Frame):
         """Kept for backward compatibility, redirects to new method."""
         self.toggle_controls(False)
 
+    def is_valid(self) -> bool:
+        """Checks if the current row range is valid."""
+        start_str = self.start_row_var.get()
+        end_str = self.end_row_var.get()
+        try:
+            start = int(start_str)
+            end = int(end_str)
+            if start < 2 or end > self.total_rows + 1 or start > end:
+                return False
+            return True
+        except ValueError:
+            return False
+
+    def get_range(self) -> tuple[int, int]:
+        """Returns the current start and end rows as a tuple."""
+        start_str = self.start_row_var.get()
+        end_str = self.end_row_var.get()
+        try:
+            start = int(start_str)
+            end = int(end_str)
+            return start, end
+        except ValueError:
+            return 0, 0
+
 if __name__ == '__main__':
     def handle_range_update(start, end):
         """Dummy callback for example usage."""

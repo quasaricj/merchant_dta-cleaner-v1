@@ -96,6 +96,7 @@ class MainWindow(tk.Tk):
         self.logo_only_job_manager: Optional[LogoOnlyJobManager] = None
         self.logo_only_file_selector: FileSelector
         self.logo_only_column_mapper: ColumnMapper
+        self.logo_only_row_range_selector: RowRangeSelector
         self.logo_only_start_button: ttk.Button
         self.logger = logging.getLogger(__name__)
         self.create_menu()
@@ -260,20 +261,44 @@ class MainWindow(tk.Tk):
         self.start_button_tooltip = Tooltip(self.start_button, "Please configure API keys and select a file to enable.")
 
     def _create_logo_scraper_tab(self, parent_tab):
-        """Creates the UI components for the 'Logo-Only Scraper' tab."""
+        """Creates the UI components for the 'Logo-Only Scraper' tab with scroll support."""
+        # --- Scrollable Area Setup ---
+        scroll_container = ttk.Frame(parent_tab)
+        scroll_container.pack(fill="both", expand=True)
+        canvas = tk.Canvas(scroll_container)
+        scrollbar = ttk.Scrollbar(scroll_container, orient="vertical", command=canvas.yview)
+        main_frame = ttk.Frame(canvas)  # This frame will hold all the content
+        main_frame.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas_window = canvas.create_window((0, 0), window=main_frame, anchor="nw")
+        canvas.bind("<Configure>", lambda e: canvas.itemconfig(canvas_window, width=e.width))
+        canvas.configure(yscrollcommand=scrollbar.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        # --- End Scrollable Area Setup ---
+
         # Frame to hold all content, allowing for some padding
-        main_frame = ttk.Frame(parent_tab, padding="10")
-        main_frame.pack(fill="both", expand=True)
+        content_frame = ttk.Frame(main_frame, padding="10")
+        content_frame.pack(fill="both", expand=True)
+
 
         # 1. File Selector
-        file_selector_frame = ttk.LabelFrame(main_frame, text="Step 1: Select Processed Excel File", padding="10")
-        file_selector_frame.pack(fill="x", pady=5)
-        self.logo_only_file_selector = FileSelector(file_selector_frame, on_file_select=self._handle_logo_file_selection, require_output=False)
+        file_selector_frame = ttk.LabelFrame(content_frame, text="Step 1: Select Processed Excel File", padding="10")
+        file_selector_frame.pack(fill="x", pady=5, anchor="n")
+        self.logo_only_file_selector = FileSelector(
+            file_selector_frame,
+            on_file_select=self._handle_logo_file_selection,
+            on_output_select=lambda _: None  # No output selection needed for this mode
+        )
         self.logo_only_file_selector.pack(fill="x", expand=True)
+        # This tab doesn't produce a new file, it saves logos to a folder,
+        # so we hide the output file selection widgets.
+        self.logo_only_file_selector.output_entry.master.grid_slaves(row=2)[0].grid_remove() # Label
+        self.logo_only_file_selector.output_entry.grid_remove()
+        self.logo_only_file_selector.output_browse_button.grid_remove()
 
         # 2. Column Mapper
-        column_mapper_frame = ttk.LabelFrame(main_frame, text="Step 2: Map Logo-Related Columns", padding="10")
-        column_mapper_frame.pack(fill="both", expand=True, pady=5)
+        column_mapper_frame = ttk.LabelFrame(content_frame, text="Step 2: Map Logo-Related Columns", padding="10")
+        column_mapper_frame.pack(fill="both", expand=True, pady=5, anchor="n")
         logo_only_required_cols = {
             "cleaned_merchant_name": "Clean Merchant Name (mandatory)",
             "website": "Official Website (mandatory)",
@@ -287,15 +312,33 @@ class MainWindow(tk.Tk):
         )
         self.logo_only_column_mapper.pack(fill="both", expand=True)
 
-        # 3. Start Button
-        controls_frame = ttk.LabelFrame(main_frame, text="Step 3: Run Scraper", padding="10")
-        controls_frame.pack(fill="x", pady=10)
+        # 3. Row Range Selector
+        row_range_frame = ttk.LabelFrame(content_frame, text="Step 3: Select Rows", padding="10")
+        row_range_frame.pack(fill="x", pady=5, anchor="n")
+        self.logo_only_row_range_selector = RowRangeSelector(row_range_frame, on_range_update=self._handle_logo_range_update)
+        self.logo_only_row_range_selector.pack(fill='x', expand=True)
+
+        # 4. Start Button
+        controls_frame = ttk.LabelFrame(content_frame, text="Step 4: Run Scraper", padding="10")
+        controls_frame.pack(fill="x", pady=10, anchor="n")
         self.logo_only_start_button = ttk.Button(controls_frame, text="Start Logo Scraping", command=self._start_logo_only_scraping, state="disabled")
         self.logo_only_start_button.pack(pady=10, ipadx=10, ipady=5)
 
     def _handle_logo_file_selection(self, filepath: str):
         """Callback when a file is selected in the logo-only tab."""
         self.logo_only_column_mapper.load_file(filepath)
+        try:
+            workbook = openpyxl.load_workbook(filepath, read_only=True)
+            sheet = workbook.active
+            if sheet is None: raise ValueError("No active sheet found.")
+            total_data_rows = sheet.max_row - 1
+            if total_data_rows > 0:
+                self.logo_only_row_range_selector.set_file_properties(total_rows=total_data_rows)
+            else:
+                self.logo_only_row_range_selector.disable()
+        except (IOError, ValueError) as e:
+            self.logo_only_row_range_selector.disable()
+            messagebox.showerror("Error Reading File", f"Could not determine file length for row selection.\nError: {e}")
         self._validate_logo_scraper_readiness()
 
     def _handle_logo_mapping_update(self, mapping: Optional[ColumnMapping]):
@@ -304,11 +347,17 @@ class MainWindow(tk.Tk):
         # The validation function will pull the mapping directly.
         self._validate_logo_scraper_readiness()
 
+    def _handle_logo_range_update(self, start_row: int, end_row: int):
+        """Callback when the row range is updated in the logo-only tab."""
+        # This just needs to trigger validation, no need to store the state here.
+        self._validate_logo_scraper_readiness()
+
     def _validate_logo_scraper_readiness(self):
         """Checks if the logo scraper is ready to start and enables/disables the start button."""
         is_ready = (
             self.logo_only_file_selector.get_filepath() and
-            self.logo_only_column_mapper.is_mapping_valid()
+            self.logo_only_column_mapper.is_mapping_valid() and
+            self.logo_only_row_range_selector.is_valid()
         )
         self.logo_only_start_button.config(state="normal" if is_ready else "disabled")
 
@@ -316,14 +365,17 @@ class MainWindow(tk.Tk):
         """Starts the standalone logo scraping job."""
         input_file = self.logo_only_file_selector.get_filepath()
         mapping_dict = self.logo_only_column_mapper.get_mapping_as_dict()
+        start_row, end_row = self.logo_only_row_range_selector.get_range()
 
-        if not input_file or not self.logo_only_column_mapper.is_mapping_valid():
-            messagebox.showerror("Error", "Please select a file and map all mandatory columns.")
+
+        if not input_file or not self.logo_only_column_mapper.is_mapping_valid() or not self.logo_only_row_range_selector.is_valid():
+            messagebox.showerror("Error", "Please select a file, map all mandatory columns, and ensure the row range is valid.")
             return
 
         self.notebook.tab(0, state="disabled")
         self.logo_only_file_selector.toggle_controls(False)
         self.logo_only_column_mapper.toggle_controls(False)
+        self.logo_only_row_range_selector.toggle_controls(False)
         self.logo_only_start_button.config(state="disabled")
 
         self.progress_monitor.job_started(is_logo_only=True)
@@ -332,6 +384,8 @@ class MainWindow(tk.Tk):
         self.logo_only_job_manager = LogoOnlyJobManager(
             input_filepath=input_file,
             column_mapping=mapping_dict,
+            start_row=start_row,
+            end_row=end_row,
             status_callback=self.handle_logo_status_update,
             completion_callback=self._finalize_logo_only_job
         )
