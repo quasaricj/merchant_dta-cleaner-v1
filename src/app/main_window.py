@@ -268,8 +268,17 @@ class MainWindow(tk.Tk):
         # 1. File Selector
         file_selector_frame = ttk.LabelFrame(main_frame, text="Step 1: Select Processed Excel File", padding="10")
         file_selector_frame.pack(fill="x", pady=5)
-        self.logo_only_file_selector = FileSelector(file_selector_frame, on_file_select=self._handle_logo_file_selection, require_output=False)
+        self.logo_only_file_selector = FileSelector(
+            file_selector_frame,
+            on_file_select=self._handle_logo_file_selection,
+            on_output_select=lambda _: None  # No output selection needed for this mode
+        )
         self.logo_only_file_selector.pack(fill="x", expand=True)
+        # This tab doesn't produce a new file, it saves logos to a folder,
+        # so we hide the output file selection widgets.
+        self.logo_only_file_selector.output_entry.master.grid_slaves(row=2)[0].grid_remove() # Label
+        self.logo_only_file_selector.output_entry.grid_remove()
+        self.logo_only_file_selector.output_browse_button.grid_remove()
 
         # 2. Column Mapper
         column_mapper_frame = ttk.LabelFrame(main_frame, text="Step 2: Map Logo-Related Columns", padding="10")
