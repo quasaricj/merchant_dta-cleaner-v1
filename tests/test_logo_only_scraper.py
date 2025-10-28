@@ -75,6 +75,8 @@ class TestLogoOnlyScraper(unittest.TestCase):
         job_manager = LogoOnlyJobManager(
             input_filepath=self.input_filepath,
             column_mapping=self.column_mapping,
+            start_row=2,  # Process all rows for this test
+            end_row=self.input_df.shape[0] + 1,
             status_callback=status_callback,
             completion_callback=completion_callback
         )

@@ -56,11 +56,23 @@ class TestRowRange(unittest.TestCase):
         self.assertTrue(os.path.exists(self.output_path))
         output_df = pd.read_excel(self.output_path)
 
-        self.assertEqual(len(output_df), 6)
-        self.assertEqual(output_df["Company"].iloc[0], "Company 4")
-        self.assertEqual(output_df["Cleaned Merchant Name"].iloc[0], "Processed Company 4")
-        self.assertEqual(output_df["Company"].iloc[-1], "Company 9")
-        self.assertEqual(output_df["Cleaned Merchant Name"].iloc[-1], "Processed Company 9")
+        # Verify that the correct number of records were processed
+        self.assertEqual(len(job_manager.processed_records), 6)
+
+        # Verify that the output file has the same number of rows as the input
+        self.assertEqual(len(output_df), 20)
+
+        # Verify the content of the processed rows
+        processed_slice = output_df.iloc[3:9] # Rows 5-10 correspond to index 3-8
+        self.assertEqual(processed_slice["Company"].iloc[0], "Company 4")
+        self.assertEqual(processed_slice["Cleaned Merchant Name"].iloc[0], "Processed Company 4")
+        self.assertEqual(processed_slice["Company"].iloc[-1], "Company 9")
+        self.assertEqual(processed_slice["Cleaned Merchant Name"].iloc[-1], "Processed Company 9")
+
+        # Verify that the rows outside the range were not processed
+        self.assertTrue(pd.isna(output_df.iloc[2]["Cleaned Merchant Name"]))
+        self.assertTrue(pd.isna(output_df.iloc[9]["Cleaned Merchant Name"]))
+
 
 if __name__ == '__main__':
     unittest.main()

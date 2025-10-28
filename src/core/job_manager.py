@@ -138,29 +138,22 @@ class JobManager:
             self.status_callback(0, 0, "Reading input file...")
             original_df = pd.read_excel(thread_settings.input_filepath, header=0, engine='openpyxl', keep_default_na=False)
 
-            # --- REVISED AND CORRECTED SLICING LOGIC ---
-            # Convert 1-based Excel row numbers (which are inclusive) to 0-based DataFrame indices (which are half-open).
-            # A user selection of row 2 corresponds to index 0.
+            # --- Simplified and Corrected Slicing Logic ---
+            # Convert 1-based UI row numbers to 0-based DataFrame indices.
+            # UI row 2 is index 0.
             start_index = thread_settings.start_row - 2
-            # A user selection of rows 2-11 (10 rows) should slice from index 0 to 10 (exclusive).
-            # The end row number is inclusive, so we subtract 1 to get the correct slice boundary.
-            end_index = thread_settings.end_row -1
+            # UI end row is inclusive, so iloc's end index is just that number minus 1 (for the header)
+            end_index = thread_settings.end_row - 1
 
-            # Clamp values to be within the dataframe's actual bounds.
+            # Clamp the values to be within the dataframe's bounds
             start_index = max(0, start_index)
-            # The end index for .iloc is exclusive, so it can be at most len(df).
             end_index = min(len(original_df), end_index)
 
-            # Handle checkpoint resumption. self.start_from_row is the 1-based Excel row to start FROM.
-            current_run_start_index = self.start_from_row - 2
-            current_run_start_index = max(start_index, current_run_start_index)
+            # If resuming, adjust the start index based on the checkpoint
+            if self.start_from_row > thread_settings.start_row:
+                start_index = self.start_from_row - 2
 
-            # Final check to prevent invalid slices
-            if current_run_start_index >= end_index:
-                df_to_process = pd.DataFrame() # Process nothing if the range is invalid or already complete.
-                self.logger.warning(f"Skipping processing: The start index ({current_run_start_index}) is not before the end index ({end_index}). This may be due to resuming a completed job.")
-            else:
-                df_to_process = original_df.iloc[current_run_start_index:end_index]
+            df_to_process = original_df.iloc[start_index:end_index]
 
             total_rows_for_job = (thread_settings.end_row - thread_settings.start_row) + 1
             self.status_callback(len(self.processed_records), total_rows_for_job, "Processing...")

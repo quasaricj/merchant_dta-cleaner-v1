@@ -20,10 +20,14 @@ class LogoOnlyJobManager:
     def __init__(self,
                  input_filepath: str,
                  column_mapping: Dict[str, str],
+                 start_row: int,
+                 end_row: int,
                  status_callback: Callable,
                  completion_callback: Callable):
         self.input_filepath = input_filepath
         self.column_mapping = column_mapping
+        self.start_row = start_row
+        self.end_row = end_row
         self.status_callback = status_callback
         self.completion_callback = completion_callback
         self._thread: Optional[threading.Thread] = None
@@ -49,8 +53,16 @@ class LogoOnlyJobManager:
             self.logger.info(f"Starting logo-only job for file: {self.input_filepath}")
             self.status_callback(0, 0, "Reading input file...")
 
-            # Read the necessary columns from the Excel file
-            df = pd.read_excel(self.input_filepath, header=0, engine='openpyxl', keep_default_na=False)
+            # Read the entire Excel file
+            df_full = pd.read_excel(self.input_filepath, header=0, engine='openpyxl', keep_default_na=False)
+
+            # Slice the DataFrame to the selected row range.
+            # The row numbers from the UI are 1-based and include the header,
+            # so we adjust for 0-based indexing and the header row.
+            start_index = self.start_row - 2
+            end_index = self.end_row - 1
+            df = df_full.iloc[start_index:end_index]
+
 
             # Validate that all mapped columns exist in the dataframe
             for key, col_name in self.column_mapping.items():

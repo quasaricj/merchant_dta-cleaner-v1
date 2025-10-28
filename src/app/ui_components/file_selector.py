@@ -79,6 +79,10 @@ class FileSelector(tk.Frame):
         """Allows the main window to set the output path externally if needed."""
         self.output_filepath.set(path)
 
+    def get_filepath(self) -> str:
+        """Returns the currently selected input file path."""
+        return self.input_filepath.get()
+
     def toggle_controls(self, enabled: bool):
         """Disables or enables the browse buttons."""
         state = "normal" if enabled else "disabled"
